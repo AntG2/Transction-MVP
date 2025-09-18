@@ -1,0 +1,46 @@
+Principles to keep scope new‑grad friendly
+
+Favor simple, boring tech: FastAPI + Postgres + Python. Add Kafka/Redis only if needed.
+Ship CLI and minimal admin pages first; UI polish later.
+Use synthetic or sandbox data only (no real PII).
+Every feature must have an eval or acceptance test so you know when you’re done.
+Project 1 — Transaction Intelligence MVP (fraud scoring + analyst explanations)
+Goal: Score card‑style transactions in <150 ms p95 with a rules+GBM hybrid and provide short, consistent explanations an analyst could use.
+
+MVP scope (2–3 weeks, ~25–35 hrs/week)
+
+Data: Start with synthetic generator (you can write one or prompt AI to do it), optionally mix in a public fraud dataset (e.g., PaySim/IEEE‑CIS) for patterns. Keep a single table: transactions(id, user_id, amount, merchant, mcc, ts, lat, lon, device_id).
+Features: Amount z‑score by user, hourly velocity count, geodistance since last swipe, device mismatch flag.
+Model: LightGBM binary classifier trained on synthetic labels; baseline rules: high‑amount + velocity + geo jump.
+Explanations: LLM summarizes why the score is high using a structured template (JSON with reasons), not free‑form.
+Service: FastAPI endpoint /score returning {risk_score, rule_hits, reasons[], action}.
+Stack (keep it simple)
+
+Python, FastAPI, Pydantic, Postgres (or SQLite for local), LightGBM, Polars/Pandas, Docker (optional), pytest.
+Optional: Langfuse for tracing prompts, but prints + JSON logs are fine for MVP.
+Step‑by‑step with AI‑assistant usage
+
+Day 1–2: Scaffold
+Ask your AI tool: “Generate a FastAPI project with /health and /score endpoints, SQLModel models for transactions, and pytest skeletons.”
+Add a script to seed 100k synthetic transactions with 3–5 fraud patterns.
+Day 3–5: Features + model
+Prompt: “Write a Polars feature pipeline computing user‑level rolling features in memory; expose a fit/transform API.”
+Train LightGBM; save with joblib; write a fast inference path.
+Day 6–7: Rules + hybrid
+Implement 3–5 rules (velocity, geo, device). Combine model score with rule penalties. Unit‑test each rule with tiny fixtures.
+Day 8–9: Explanations (structured)
+Prompt: “Given score, top 3 features, and rule_hits[], produce JSON reasons[]. Enforce JSON schema and avoid hallucination—if missing signals, return empty reasons.”
+Validate with Pydantic; if invalid, return fallback template.
+Day 10–12: Latency, tests, docs
+Measure p50/p95 with Locust or a simple async benchmark.
+Add tests: rules determinism, model drift guard (hash of feature columns), JSON‑schema for explanations.
+Definition of done
+
+p95 <150 ms on laptop for /score with warm model.
+AUC ≥0.75 on synthetic hold‑out; unit tests ≥15, all passing.
+JSON explanations validate 100%; no unstructured text in API.
+README with curl examples and latency/AUC screenshots.
+Stretch (only if time remains)
+
+Analyst queue page (very basic) and feedback loop to relabel false positives.
+Add a distance‑aware rule (Haversine) and device fingerprinting stub.
